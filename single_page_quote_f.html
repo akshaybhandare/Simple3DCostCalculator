@@ -1,0 +1,861 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Print Job Cost Estimator & Quoting Tool</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <style>
+        .loader {
+            border-top-color: #3b82f6;
+            animation: spinner 1.2s linear infinite;
+        }
+        @keyframes spinner {
+            0%   { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans antialiased min-h-screen pb-12">
+
+    <!-- Header -->
+    <header class="bg-white border-b border-gray-200 sticky top-0 z-10 shadow-xs">
+        <div class="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8 flex justify-between items-center">
+            <div class="flex items-center space-x-3">
+                <div class="bg-blue-600 text-white p-2 rounded-lg font-bold text-xl tracking-wider">3D</div>
+                <h1 class="text-xl font-bold text-gray-900">PrintCost <span class="text-blue-600 text-sm font-medium">Pro v2.5</span></h1>
+            </div>
+            <span class="text-xs bg-emerald-50 text-emerald-700 font-semibold px-3 py-1 rounded-full border border-emerald-200 flex items-center gap-1.5">
+                <span class="h-2 w-2 bg-emerald-500 rounded-full animate-pulse"></span> Inventory Manager Active
+            </span>
+        </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-4 mt-8 sm:px-6 lg:px-8">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+
+            <!-- Left Column: File Upload & Model Metrics -->
+            <div class="lg:col-span-1 space-y-6">
+
+                <!-- File Upload Card -->
+                <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm">
+                    <h2 class="text-lg font-semibold text-gray-900 mb-4 flex items-center">
+                        <span class="mr-2">📁</span> 1. Upload Model File
+                    </h2>
+
+                    <div id="dropzone" class="border-2 border-dashed border-gray-300 rounded-xl p-6 text-center cursor-pointer hover:border-blue-500 transition-all bg-gray-50 relative">
+                        <input type="file" id="fileInput" accept=".stl" class="hidden" />
+
+                        <!-- Default state -->
+                        <div id="dropzoneText" class="space-y-2">
+                            <svg class="mx-auto h-11 w-11 text-gray-400" stroke="currentColor" fill="none" viewBox="0 0 48 48">
+                                <path d="M28 8H12a4 4 0 00-4 4v20a4 4 0 004 4h24a4 4 0 004-4V20L28 8z" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                                <path d="M28 8v12h12" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                            <p class="text-sm font-medium text-gray-700">Click to upload or drag & drop</p>
+                            <p class="text-xs text-gray-500">Supports Binary or ASCII .STL files</p>
+                        </div>
+
+                        <!-- Upload success state -->
+                        <div id="uploadSuccessState" class="hidden space-y-3 py-2">
+                            <div class="mx-auto h-12 w-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center text-xl font-bold shadow-xs">✓</div>
+                            <div>
+                                <p class="text-sm font-bold text-gray-900">Active File Loaded</p>
+                                <p id="activeFileName" class="text-xs text-blue-600 font-mono truncate max-w-xs mx-auto mt-0.5">model_file.stl</p>
+                            </div>
+                        </div>
+
+                        <!-- Parsing loader state -->
+                        <div id="parsingLoader" class="hidden flex-col items-center justify-center py-4">
+                            <div class="loader ease-linear rounded-full border-4 border-t-4 border-gray-200 h-10 w-10 mb-2"></div>
+                            <p class="text-sm font-medium text-blue-600">Recomputing geometric mesh volume...</p>
+                        </div>
+                    </div>
+
+                    <button type="button" id="clearFileBtn" class="w-full mt-4 bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold text-xs py-2.5 rounded-xl transition-all border border-gray-200 flex items-center justify-center gap-1.5">
+                        🔄 Clear & Reset Application
+                    </button>
+
+                    <div id="errorMessage" class="mt-3 text-sm text-red-600 bg-red-50 p-2.5 rounded-lg hidden border border-red-200"></div>
+                </div>
+
+                <!-- Model Metrics Card -->
+                <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4">
+                    <h2 class="text-lg font-semibold text-gray-900 flex items-center">
+                        <span class="mr-2">📐</span> Geometric Mesh Metrics
+                    </h2>
+
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">True Sliced Volume</label>
+                        <div class="flex items-baseline space-x-1 bg-gray-50 p-2.5 rounded-lg border border-gray-200">
+                            <input type="number" id="volumeInput" step="any" class="w-full bg-transparent font-bold text-gray-900 outline-none">
+                            <span class="text-gray-500 text-sm font-medium">cm³</span>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">Print Slicing Time</label>
+                            <div class="flex items-baseline space-x-1 bg-gray-50 p-2.5 rounded-lg border border-gray-200">
+                                <input type="number" id="printTimeInput" step="0.1" class="w-full bg-transparent font-bold text-gray-900 outline-none">
+                                <span class="text-gray-500 text-sm font-medium">hrs</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">Internal Infill</label>
+                            <div class="flex items-baseline space-x-1 bg-gray-50 p-2.5 rounded-lg border border-gray-200">
+                                <input type="number" id="infillInput" min="0" max="100" class="w-full bg-transparent font-bold text-gray-900 outline-none">
+                                <span class="text-gray-500 text-sm font-medium">%</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Middle Column: Print Settings & Inventory Manager -->
+            <div class="lg:col-span-1 space-y-6">
+
+                <!-- Print Settings Card -->
+                <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-5">
+                    <h2 class="text-lg font-semibold text-gray-900 flex items-center">
+                        <span class="mr-2">⚙️</span> 2. Print Settings & Variables
+                    </h2>
+
+                    <!-- Filament Dropdown -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1.5">Select Active Filament Profile</label>
+                        <select id="filamentSelect" class="w-full bg-gray-50 border border-gray-200 rounded-xl p-2.5 text-sm font-bold text-gray-900 focus:ring-2 focus:ring-blue-500 focus:outline-none">
+                            <!-- Populated by JS from CONFIG.filaments -->
+                        </select>
+                    </div>
+
+                    <!-- Quality Preset Buttons -->
+                    <div>
+                        <label class="block text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1.5">Layer Height (Resolution Quality)</label>
+                        <div id="qualityButtonGroup" class="grid grid-cols-4 gap-2">
+                            <!-- Populated by JS from CONFIG.qualityPresets -->
+                        </div>
+                    </div>
+
+                    <!-- Waste & Margin Sliders -->
+                    <div class="space-y-4 pt-2 border-t border-gray-100">
+                        <div>
+                            <div class="flex justify-between text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">
+                                <label>Waste & Support Overhead</label>
+                                <span id="wasteLabel" class="text-blue-600 font-bold"></span>
+                            </div>
+                            <input type="range" id="wasteInput" min="0" max="80" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                        </div>
+                        <div>
+                            <div class="flex justify-between text-xs font-semibold uppercase tracking-wider text-gray-500 mb-1">
+                                <label>Commercial Profit Markup</label>
+                                <span id="marginLabel" class="text-blue-600 font-bold"></span>
+                            </div>
+                            <input type="range" id="marginInput" min="0" max="150" class="w-full h-2 bg-gray-200 rounded-lg appearance-none cursor-pointer accent-blue-600">
+                        </div>
+                    </div>
+
+                    <!-- Operational Cost Inputs -->
+                    <div class="space-y-3 pt-4 border-t border-gray-100">
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1">Electricity (Rs/kWh)</label>
+                                <input type="number" id="elecRateInput" step="0.01" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2 text-sm font-semibold text-gray-900">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1">Printer Wattage</label>
+                                <div class="bg-gray-100 text-gray-500 border border-gray-200 rounded-lg p-2 text-sm font-semibold text-center" id="printerWattageDisplay"></div>
+                            </div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1">Depreciation (Rs/hr)</label>
+                                <input type="number" id="depricInput" step="0.05" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2 text-sm font-semibold text-gray-900">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1">Maintenance Fix (Rs)</label>
+                                <input type="number" id="maintInput" step="1" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2 text-sm font-semibold text-gray-900">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">Labor Overhead (Flat Post-Processing Cost)</label>
+                            <input type="number" id="laborInput" step="5" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2 text-sm font-semibold text-gray-900">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1">Quantity</label>
+                                <input type="number" id="quantityInput" min="1" step="1" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2 text-sm font-semibold text-gray-900">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1">Discount (%)</label>
+                                <input type="number" id="discountInput" step="1" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2 text-sm font-semibold text-gray-900">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Filament Inventory Manager Card -->
+                <div class="bg-white p-6 rounded-2xl border border-gray-200 shadow-sm space-y-4">
+                    <h2 class="text-md font-bold text-gray-900 flex items-center">
+                        <span class="mr-2">🎨</span> Filament Inventory Manager
+                    </h2>
+                    <p class="text-xs text-gray-500">Add a brand-new material profile, or input an existing material name below to overwrite its unit cost properties.</p>
+
+                    <div class="space-y-3">
+                        <div>
+                            <label class="block text-xs text-gray-500 mb-1">Material Label / Name</label>
+                            <input type="text" id="newMatName" placeholder="e.g., PLA Matte, Carbon PETG" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2 text-sm font-medium">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1">Price (Rs per kg)</label>
+                                <input type="number" id="newMatPrice" placeholder="1100" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2 text-sm font-medium">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-gray-500 mb-1">Density (g/cm³)</label>
+                                <input type="number" id="newMatDensity" step="0.01" placeholder="1.24" class="w-full bg-gray-50 border border-gray-200 rounded-lg p-2 text-sm font-medium">
+                            </div>
+                        </div>
+                        <button type="button" id="addFilamentBtn" class="w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs rounded-lg tracking-wide shadow-xs transition-colors">
+                            💾 Save / Update Filament Profile
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Quote Output Panel -->
+            <div class="lg:col-span-1">
+                <div class="bg-slate-900 text-white p-6 rounded-2xl shadow-xl space-y-6 sticky top-24">
+
+                    <div>
+                        <div class="flex justify-between items-center mb-1">
+                            <h2 class="text-md font-medium text-slate-400 uppercase tracking-widest">Active Quote Output</h2>
+                            <span id="calculationActiveIndicator" class="text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded font-mono">LIVE MATCH</span>
+                        </div>
+                        <div class="flex items-baseline">
+                            <span class="text-4xl font-extrabold tracking-tight text-white" id="totalQuoteDisplay">₹0.00</span>
+                            <span class="ml-2 text-sm text-emerald-400 font-medium">Final Price</span>
+                        </div>
+                    </div>
+
+                    <div class="border-t border-slate-800 pt-4 space-y-3">
+                        <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">Itemized Slicing Cost</h3>
+
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-400">Total Weight Used (<span id="calcWeightLabel" class="font-bold text-white">0</span>g)</span>
+                            <span class="font-medium text-slate-200" id="costMaterialDisplay">₹0.00</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-400">Electricity Consumed (<span id="calcKwhLabel">0</span> kWh)</span>
+                            <span class="font-medium text-slate-200" id="costElecDisplay">₹0.00</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-400">Printer Asset Wear Amortization</span>
+                            <span class="font-medium text-slate-200" id="costDepricDisplay">₹0.00</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-400">Nozzle Clean & Base Overhead</span>
+                            <span class="font-medium text-slate-200" id="costMaintDisplay">₹0.00</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-400">Labor Processing Cost</span>
+                            <span class="font-medium text-slate-200" id="costLaborDisplay">₹0.00</span>
+                        </div>
+                        <div class="flex justify-between text-xs bg-slate-800/60 p-2.5 rounded-lg border border-slate-800 mt-2">
+                            <span class="text-slate-300 font-medium">Net Production Cost:</span>
+                            <span class="font-bold text-slate-300" id="netInternalCostDisplay">₹0.00</span>
+                        </div>
+                        <div class="flex justify-between text-sm pt-2 text-emerald-400 font-medium">
+                            <span>Business Profit Markup (+ flat rate)</span>
+                            <span id="profitMarginDisplay">₹0.00</span>
+                        </div>
+                        <div class="flex justify-between text-sm pt-2 text-emerald-400 font-medium">
+                            <span>Discount</span>
+                            <span id="discountDisplay">₹0.00</span>
+                        </div>
+                    </div>
+
+                    <button onclick="window.print();" class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl tracking-wide transition-all shadow-md focus:outline-none focus:ring-2 focus:ring-blue-400">
+                        🖨️ Print Quote Receipt
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </main>
+
+    <script>
+    document.addEventListener('DOMContentLoaded', () => {
+
+        // =========================================================
+        // CONFIG — Edit here to change defaults, presets, or filaments
+        // =========================================================
+        const CONFIG = {
+
+            // Currency symbol used throughout the UI
+            currencySymbol: '₹',
+
+            // Printer hardware constant (locked, shown in UI)
+            printerWatts: 150,
+
+            // Shell ratio used in infill volume calculation (0–1)
+            shellRatio: 0.18,
+
+            // Divisor used to estimate base print time from volume (cm³/hr)
+            printTimeVolumeDivisor: 7.4,
+
+            // Default values for the left-column metric inputs
+            defaults: {
+                volume:     26.0,   // cm³
+                printTime:  3.5,    // hrs
+                infill:     20,     // %
+                waste:      10,     // % (slider)
+                margin:     20,     // % (slider)
+                elecRate:   6.50,   // Rs/kWh
+                depreciation: 0.50, // Rs/hr
+                maintenance:  5.00, // Rs flat
+                labor:       50.00, // Rs flat
+                discount:     0,    // % 
+                quantity:     1,    // units
+            },
+
+            // Quality preset buttons — add/remove/reorder freely
+            // defaultIndex: which button is active on load (0-based)
+            qualityPresets: {
+                defaultIndex: 0,
+                options: [
+                    { label: '0.20', name: 'Standard',   layerMm: 0.20, speedMultiplier: 1 },
+                    { label: '0.16', name: 'Fine',        layerMm: 0.16, speedMultiplier: 3 },
+                    { label: '0.12', name: 'Extra-Fine',  layerMm: 0.12, speedMultiplier: 4 },
+                    { label: '0.08', name: 'Ultra-Fine',  layerMm: 0.08, speedMultiplier: 8 },
+                ],
+            },
+
+            // Filament inventory — add/remove/reorder freely
+            // price: Rs per kg | density: g/cm³
+            filaments: [
+                { name: 'PLA',  price: 1000, density: 1.24, diff_score: 1.0 },
+                { name: 'PETG', price: 1200, density: 1.27, diff_score: 1.8 },
+                { name: 'ASA',  price: 1100, density: 1.07, diff_score: 3 },
+                { name: 'TPU 95A',  price: 1600, density: 1.21, diff_score: 3.2 },
+            ],
+
+            /*
+                PLA: 1.0
+                PLA+: 1.1
+                Tough PLA: 1.3
+                PETG: 1.8
+                CPE: 2.0
+                HIPS: 2.2
+                ABS: 2.8
+                ASA: 3.0
+                TPU 95A: 3.2
+                TPU 85A: 4.0
+                TPE: 4.2
+                Nylon (PA6/PA12): 4.3
+                Polycarbonate (PC): 4.5
+                Carbon Fiber PLA: 2.0
+                Carbon Fiber PETG: 2.8
+                Carbon Fiber Nylon: 4.7
+                Glass Fiber Nylon: 4.8
+                PEEK: 5.0
+                PEI (Ultem): 5.0
+                PPSU: 5.0
+                Polypropylene (PP): 4.0
+                Acetal (POM/Delrin): 4.8
+                PC-ABS: 4.2
+                SBS: 2.5
+                Silk PLA: 1.8
+                Wood PLA: 2.3
+                Metal-filled PLA: 2.8
+                Conductive PLA: 2.5
+                Support Filaments (PVA/BVOH): 4.5
+            */
+
+
+            /*
+                PLA: 1.24
+                PLA+: 1.24
+                Tough PLA: 1.22
+                PETG: 1.27
+                CPE: 1.22
+                HIPS: 1.04
+                ABS: 1.04
+                ASA: 1.07
+                TPU 95A: 1.21
+                TPU 85A: 1.20
+                TPE: 1.18
+                Nylon (PA6/PA12): 1.14
+                Polycarbonate (PC): 1.20
+                Carbon Fiber PLA: 1.30
+                Carbon Fiber PETG: 1.32
+                Carbon Fiber Nylon: 1.15
+                Glass Fiber Nylon: 1.25
+                PEEK: 1.30
+                PEI (Ultem): 1.27
+                PPSU: 1.29
+                Polypropylene (PP): 0.90
+                Acetal (POM/Delrin): 1.41
+                PC-ABS: 1.15
+                SBS: 1.05
+                Silk PLA: 1.25
+                Wood PLA: 1.15
+                Metal-filled PLA: 2.50
+                Conductive PLA: 1.30
+                Support Filaments (PVA/BVOH): 1.23
+
+                Density unit: g/cm³
+            */
+        };
+        // =========================================================
+        // END CONFIG
+        // =========================================================
+
+
+        // --- DOM refs ---
+        const fileInput           = document.getElementById('fileInput');
+        const dropzone            = document.getElementById('dropzone');
+        const dropzoneText        = document.getElementById('dropzoneText');
+        const uploadSuccessState  = document.getElementById('uploadSuccessState');
+        const activeFileName      = document.getElementById('activeFileName');
+        const clearFileBtn        = document.getElementById('clearFileBtn');
+        const parsingLoader       = document.getElementById('parsingLoader');
+        const errorMessage        = document.getElementById('errorMessage');
+        const indicator           = document.getElementById('calculationActiveIndicator');
+
+        const volumeInput         = document.getElementById('volumeInput');
+        const printTimeInput      = document.getElementById('printTimeInput');
+        const infillInput         = document.getElementById('infillInput');
+        const filamentSelect      = document.getElementById('filamentSelect');
+        const wasteInput          = document.getElementById('wasteInput');
+        const marginInput         = document.getElementById('marginInput');
+        const elecRateInput       = document.getElementById('elecRateInput');
+        const depricInput         = document.getElementById('depricInput');
+        const maintInput          = document.getElementById('maintInput');
+        const laborInput          = document.getElementById('laborInput');
+        const discountInput       = document.getElementById('discountInput');
+        const quantityInput       = document.getElementById('quantityInput');
+
+        const newMatName          = document.getElementById('newMatName');
+        const newMatPrice         = document.getElementById('newMatPrice');
+        const newMatDensity       = document.getElementById('newMatDensity');
+        const addFilamentBtn      = document.getElementById('addFilamentBtn');
+
+        const wasteLabel          = document.getElementById('wasteLabel');
+        const marginLabel         = document.getElementById('marginLabel');
+        const calcWeightLabel     = document.getElementById('calcWeightLabel');
+        const calcKwhLabel        = document.getElementById('calcKwhLabel');
+        const printerWattageDisplay = document.getElementById('printerWattageDisplay');
+
+        const costMaterialDisplay   = document.getElementById('costMaterialDisplay');
+        const costElecDisplay       = document.getElementById('costElecDisplay');
+        const costDepricDisplay     = document.getElementById('costDepricDisplay');
+        const costMaintDisplay      = document.getElementById('costMaintDisplay');
+        const costLaborDisplay      = document.getElementById('costLaborDisplay');
+        const netInternalCostDisplay = document.getElementById('netInternalCostDisplay');
+        const profitMarginDisplay   = document.getElementById('profitMarginDisplay');
+        const totalQuoteDisplay     = document.getElementById('totalQuoteDisplay');
+        const discountDisplay        = document.getElementById('discountDisplay');
+        const qualityButtonGroup    = document.getElementById('qualityButtonGroup');
+
+        // --- Runtime state ---
+        let filamentsInventory       = [...CONFIG.filaments];
+        let activeFileBaseTime       = null;
+        let activeQualityMultiplier  = CONFIG.qualityPresets.options[CONFIG.qualityPresets.defaultIndex].speedMultiplier;
+        let isResetState             = false;
+
+
+        // =========================================================
+        // INIT — Populate UI from CONFIG
+        // =========================================================
+
+        function init() {
+            const d = CONFIG.defaults;
+            volumeInput.value    = d.volume;
+            printTimeInput.value = d.printTime;
+            infillInput.value    = d.infill;
+            wasteInput.value     = d.waste;
+            marginInput.value    = d.margin;
+            elecRateInput.value  = d.elecRate;
+            depricInput.value    = d.depreciation;
+            maintInput.value     = d.maintenance;
+            laborInput.value     = d.labor;
+            discountInput.value  = d.discount;
+            quantityInput.value  = d.quantity;
+
+            printerWattageDisplay.textContent = `${CONFIG.printerWatts}W (Locked)`;
+
+            renderQualityButtons();
+            renderFilamentDropdown();
+            calculateCost();
+        }
+
+
+        // =========================================================
+        // RENDERING — Quality buttons & filament dropdown
+        // =========================================================
+
+        function renderQualityButtons() {
+            qualityButtonGroup.innerHTML = '';
+            CONFIG.qualityPresets.options.forEach((preset, index) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.dataset.speed = preset.speedMultiplier;
+                btn.className = buildQualityBtnClass(index === CONFIG.qualityPresets.defaultIndex);
+                btn.innerHTML = `${preset.label}<span class="block text-[9px] font-normal text-gray-400">${preset.name}</span>`;
+                btn.classList.add('quality-btn');
+                qualityButtonGroup.appendChild(btn);
+            });
+        }
+
+        function buildQualityBtnClass(isActive) {
+            const base = 'quality-btn py-2 text-xs font-bold border rounded-lg text-center';
+            return isActive
+                ? `${base} bg-blue-50 border-blue-600 text-blue-700`
+                : `${base} bg-white border-gray-200 text-gray-700 hover:bg-gray-50`;
+        }
+
+        function renderFilamentDropdown() {
+            const previousSelection = filamentSelect.value;
+            filamentSelect.innerHTML = '';
+
+            filamentsInventory.forEach(filament => {
+                const option = document.createElement('option');
+                option.value = filament.name;
+                option.dataset.price   = filament.price;
+                option.dataset.density = filament.density;
+                option.dataset.diff_score = filament.diff_score;
+                option.textContent = `${filament.name} — ${filament.price} Rs/kg`;
+                filamentSelect.appendChild(option);
+            });
+
+            const selectionStillExists = filamentsInventory.some(f => f.name === previousSelection);
+            if (previousSelection && selectionStillExists) {
+                filamentSelect.value = previousSelection;
+            }
+        }
+
+
+        // =========================================================
+        // STL PARSING
+        // =========================================================
+
+        function parseStlVolume(buffer) {
+            return isAsciiStl(buffer) ? parseAsciiStl(buffer) : parseBinaryStl(new DataView(buffer));
+        }
+
+        function isAsciiStl(buffer) {
+            const headerBytes = new Uint8Array(buffer, 0, Math.min(buffer.byteLength, 200));
+            const header = new TextDecoder().decode(headerBytes);
+            return header.includes('solid') && !header.includes('\0');
+        }
+
+        function parseBinaryStl(view) {
+            if (view.byteLength < 84) throw new Error("Truncated byte payload length.");
+
+            const triangleCount = view.getUint32(80, true);
+            let totalVolume = 0;
+            let offset = 84;
+
+            for (let i = 0; i < triangleCount; i++) {
+                if (offset + 50 > view.byteLength) break;
+                offset += 12; // skip normal vector
+
+                const v1x = view.getFloat32(offset,      true), v1y = view.getFloat32(offset + 4,  true), v1z = view.getFloat32(offset + 8,  true); offset += 12;
+                const v2x = view.getFloat32(offset,      true), v2y = view.getFloat32(offset + 4,  true), v2z = view.getFloat32(offset + 8,  true); offset += 12;
+                const v3x = view.getFloat32(offset,      true), v3y = view.getFloat32(offset + 4,  true), v3z = view.getFloat32(offset + 8,  true); offset += 12;
+                offset += 2; // skip attribute byte count
+
+                totalVolume += signedTetrahedronVolume(v1x, v1y, v1z, v2x, v2y, v2z, v3x, v3y, v3z);
+            }
+            return Math.abs(totalVolume);
+        }
+
+        function parseAsciiStl(buffer) {
+            const lines = new TextDecoder().decode(buffer).split('\n');
+            let totalVolume = 0;
+            let vertices = [];
+
+            for (const line of lines) {
+                const parts = line.trim().toLowerCase().split(/\s+/).filter(Boolean);
+                if (parts[0] === 'vertex' && parts.length >= 4) {
+                    vertices.push({ x: parseFloat(parts[1]), y: parseFloat(parts[2]), z: parseFloat(parts[3]) });
+                }
+                if (vertices.length === 3) {
+                    const [a, b, c] = vertices;
+                    totalVolume += signedTetrahedronVolume(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+                    vertices = [];
+                }
+            }
+            return Math.abs(totalVolume);
+        }
+
+        // Shared signed-volume formula for both parsers
+        function signedTetrahedronVolume(v1x, v1y, v1z, v2x, v2y, v2z, v3x, v3y, v3z) {
+            return (
+                v1x * v2y * v3z - v1x * v2z * v3y
+              - v1y * v2x * v3z + v1y * v2z * v3x
+              + v1z * v2x * v3y - v1z * v2y * v3x
+            ) / 6.0;
+        }
+
+
+        // =========================================================
+        // COST CALCULATION
+        // =========================================================
+
+        function calculateCost() {
+            if (isResetState) return;
+
+            const volCm3          = parseFloat(volumeInput.value)   || 0;
+            const hours           = parseFloat(printTimeInput.value) || 0;
+            const infillPercent   = parseFloat(infillInput.value)    || 0;
+            const wasteFactor     = parseFloat(wasteInput.value)  / 100;
+            const marginPercent   = parseFloat(marginInput.value) / 100;
+
+            const elecRate        = parseFloat(elecRateInput.value) || 0;
+            const depreciationPerHr = parseFloat(depricInput.value) || 0;
+            const flatMaintenance = parseFloat(maintInput.value)    || 0;
+            const flatLabor       = parseFloat(laborInput.value)    || 0;
+            const discountPer     = parseFloat(discountInput.value) || 0;
+            const quantity        = parseFloat(quantityInput.value) || 1;
+
+            // chnage here to add a flat rate to the profit margin
+            const flatRate        = 150;
+
+            const selectedOption  = filamentSelect.options[filamentSelect.selectedIndex];
+            if (!selectedOption) return;
+
+            const pricePerKg      = parseFloat(selectedOption.dataset.price);
+            const density         = parseFloat(selectedOption.dataset.density);
+            const difficulty_score = parseFloat(selectedOption.dataset.diff_score) || 1;
+
+            // Update slider labels
+            wasteLabel.textContent  = `${wasteInput.value}%`;
+            marginLabel.textContent = `${marginInput.value}%`;
+
+            // Effective volume accounting for shell + infill
+            const effectiveVolumeRatio = CONFIG.shellRatio + (infillPercent / 100) * (1 - CONFIG.shellRatio);
+            const solidVolumeCm3       = volCm3 * effectiveVolumeRatio;
+            const weightGrams          = solidVolumeCm3 * density * (1 + wasteFactor);
+            calcWeightLabel.textContent = weightGrams.toFixed(1);
+
+            // Individual cost components
+            const materialCost     = (weightGrams / 1000) * pricePerKg;
+            const kwhUsed          = (hours * CONFIG.printerWatts) / 1000;
+            const electricityCost  = kwhUsed * elecRate;
+            const depreciationCost = hours * depreciationPerHr;
+            calcKwhLabel.textContent = kwhUsed.toFixed(3);
+
+            // Totals
+            const netCost       = materialCost + electricityCost + depreciationCost + flatMaintenance + flatLabor ;
+            const profitAmount  = (netCost * marginPercent);
+            const difficulty_fee = netCost * ((difficulty_score - 1) * 0.15);
+            const baseFinalPrice = netCost + profitAmount + difficulty_fee;
+            const finalPrice    = baseFinalPrice * quantity;
+
+            
+            const discountAmt   = (discountPer / 100) * finalPrice;
+            const finalQuoteZ    = finalPrice - discountAmt ;
+            const finalQuote     = Math.max(finalQuoteZ, flatRate);
+
+            // Update display
+            const fmt = (n) => `${CONFIG.currencySymbol}${n.toFixed(2)}`;
+            costMaterialDisplay.textContent    = fmt(materialCost);
+            costElecDisplay.textContent        = fmt(electricityCost);
+            costDepricDisplay.textContent      = fmt(depreciationCost);
+            costMaintDisplay.textContent       = fmt(flatMaintenance);
+            costLaborDisplay.textContent       = fmt(flatLabor);
+            netInternalCostDisplay.textContent = fmt(netCost);
+            profitMarginDisplay.textContent    = fmt(profitAmount);
+            discountDisplay.textContent        = fmt(discountAmt);
+            totalQuoteDisplay.textContent      = fmt(finalQuote);
+        }
+
+
+        // =========================================================
+        // FILE HANDLING
+        // =========================================================
+
+        function handleFile(file) {
+            isResetState = false;
+            errorMessage.classList.add('hidden');
+
+            if (file.name.split('.').pop().toLowerCase() !== 'stl') {
+                showError("File error: Select a valid standard .STL file binary mesh format.");
+                return;
+            }
+
+            dropzoneText.classList.add('hidden');
+            uploadSuccessState.classList.add('hidden');
+            parsingLoader.classList.remove('hidden');
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const volumeMm3  = parseStlVolume(e.target.result);
+                    const volumeCm3  = volumeMm3 / 1000;
+
+                    if (isNaN(volumeCm3) || volumeCm3 <= 0) {
+                        throw new Error("Zero volumetric properties trace detected.");
+                    }
+
+                    volumeInput.value    = volumeCm3.toFixed(2);
+                    activeFileBaseTime   = volumeCm3 / CONFIG.printTimeVolumeDivisor;
+                    printTimeInput.value = (activeFileBaseTime * activeQualityMultiplier).toFixed(1);
+
+                    activeFileName.textContent = file.name;
+                    parsingLoader.classList.add('hidden');
+                    uploadSuccessState.classList.remove('hidden');
+
+                    calculateCost();
+                } catch (err) {
+                    showError("Parsing error: " + err.message);
+                    clearFileBtn.click();
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function showError(msg) {
+            parsingLoader.classList.add('hidden');
+            dropzoneText.classList.remove('hidden');
+            errorMessage.textContent = msg;
+            errorMessage.classList.remove('hidden');
+        }
+
+        function resetApplication() {
+            fileInput.value      = '';
+            activeFileBaseTime   = null;
+            isResetState         = true;
+
+            // UI states
+            uploadSuccessState.classList.add('hidden');
+            dropzoneText.classList.remove('hidden');
+            errorMessage.classList.add('hidden');
+
+            // Blank out the metric inputs
+            volumeInput.value    = '';
+            printTimeInput.value = '';
+            infillInput.value    = '';
+            quantityInput.value  = '1';
+
+            // Reset quality buttons to default
+            const qualityBtns = qualityButtonGroup.querySelectorAll('.quality-btn');
+            qualityBtns.forEach((btn, i) => {
+                btn.className = buildQualityBtnClass(i === CONFIG.qualityPresets.defaultIndex);
+            });
+            activeQualityMultiplier = CONFIG.qualityPresets.options[CONFIG.qualityPresets.defaultIndex].speedMultiplier;
+
+            // Zero out all displays
+            const zero = `${CONFIG.currencySymbol}0.00`;
+            calcWeightLabel.textContent        = '0';
+            calcKwhLabel.textContent           = '0.000';
+            costMaterialDisplay.textContent    = zero;
+            costElecDisplay.textContent        = zero;
+            costDepricDisplay.textContent      = zero;
+            costMaintDisplay.textContent       = zero;
+            costLaborDisplay.textContent       = zero;
+            netInternalCostDisplay.textContent = zero;
+            profitMarginDisplay.textContent    = zero;
+            totalQuoteDisplay.textContent      = zero;
+            discountDisplay.textContent        = zero;
+
+            indicator.textContent  = 'CLEARED';
+            indicator.className    = 'text-[10px] bg-rose-500/20 text-rose-400 border border-rose-500/30 px-2 py-0.5 rounded font-mono';
+        }
+
+        function flashLiveIndicator() {
+            indicator.textContent = 'COMPUTING...';
+            indicator.className   = 'text-[10px] bg-amber-500/20 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded font-mono';
+            setTimeout(() => {
+                if (!isResetState) {
+                    indicator.textContent = 'LIVE MATCH';
+                    indicator.className   = 'text-[10px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded font-mono';
+                }
+            }, 300);
+        }
+
+
+        // =========================================================
+        // EVENT WIRING
+        // =========================================================
+
+        // Quality preset buttons (delegated — buttons are built dynamically)
+        qualityButtonGroup.addEventListener('click', (e) => {
+            const btn = e.target.closest('.quality-btn');
+            if (!btn) return;
+
+            qualityButtonGroup.querySelectorAll('.quality-btn').forEach((b, i) => {
+                b.className = buildQualityBtnClass(false);
+            });
+            btn.className = buildQualityBtnClass(true);
+
+            activeQualityMultiplier = parseFloat(btn.dataset.speed);
+            if (activeFileBaseTime !== null && !isResetState) {
+                printTimeInput.value = (activeFileBaseTime * activeQualityMultiplier).toFixed(1);
+            }
+            if (!isResetState) {
+                flashLiveIndicator();
+                calculateCost();
+            }
+        });
+
+        // All inputs that trigger recalculation
+        [volumeInput, printTimeInput, infillInput, filamentSelect,
+         wasteInput, marginInput, elecRateInput, depricInput, maintInput, laborInput, discountInput, quantityInput
+        ].forEach(el => el.addEventListener('input', () => {
+            isResetState = false;
+            flashLiveIndicator();
+            calculateCost();
+        }));
+
+        // File drop zone
+        dropzone.addEventListener('click',     () => fileInput.click());
+        dropzone.addEventListener('dragover',  (e) => { e.preventDefault(); dropzone.classList.add('border-blue-500', 'bg-blue-50/30'); });
+        dropzone.addEventListener('dragleave', ()  => dropzone.classList.remove('border-blue-500', 'bg-blue-50/30'));
+        dropzone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropzone.classList.remove('border-blue-500', 'bg-blue-50/30');
+            if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+        });
+        fileInput.addEventListener('change', (e) => {
+            if (e.target.files.length) handleFile(e.target.files[0]);
+        });
+
+        // Reset button
+        clearFileBtn.addEventListener('click', resetApplication);
+
+        // Filament inventory — add/update
+        addFilamentBtn.addEventListener('click', () => {
+            const name    = newMatName.value.trim().toUpperCase();
+            const price   = parseFloat(newMatPrice.value);
+            const density = parseFloat(newMatDensity.value);
+
+            if (!name || isNaN(price) || isNaN(density) || price <= 0 || density <= 0) {
+                alert("Inventory validation error: Ensure profile inputs match proper nomenclature structures.");
+                return;
+            }
+
+            const existingIndex = filamentsInventory.findIndex(f => f.name === name);
+            if (existingIndex > -1) {
+                filamentsInventory[existingIndex] = { name, price, density };
+            } else {
+                filamentsInventory.push({ name, price, density });
+            }
+
+            renderFilamentDropdown();
+            newMatName.value = newMatPrice.value = newMatDensity.value = '';
+
+            if (!isResetState) {
+                flashLiveIndicator();
+                calculateCost();
+            }
+        });
+
+        // Boot
+        init();
+    });
+    </script>
+</body>
+</html>
